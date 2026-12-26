@@ -1,6 +1,5 @@
 import sqlite3
 import hashlib
-from pathlib import Path
 
 DB_PATH = "noteql.db"
 
@@ -37,8 +36,3 @@ def search_notes(query):
     ).fetchall()
     conn.close()
     return rows
-
-if __name__ == "__main__":
-    init_db()
-    insert_note("/fake/path/test.md", "Test Note", "maybe note about matrix multiplication")
-    print(search_notes("matrix"))

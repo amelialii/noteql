@@ -2,180 +2,172 @@
 
 ## what it is
 
-noteql is a search engine over my notes from every app i keep them in.
-it pulls notes from obsidian (via github), notion, onedrive, and google
-drive into one cloud database, figures out when the same note lives in
-more than one app, and lets me search all of it from a search page on
-my notes website.
+noteql searches my notes from different apps.
 
-it exists because my notes are fragmented. a class note might start as
-a word doc in onedrive, get copied into notion, then get rewritten in
-obsidian. searching any one app gives me a partial or outdated view,
-and nothing tells me which copy is the current one.
+a terminal command loads notes into one cloud database. i search them
+from the terminal, and later from a search page on my notes website.
 
 ## principles
 
 - **notes stay where they are.** the database holds a searchable copy;
   nothing is moved or edited in the source apps.
-- **cross-app matching is the core**, not an add-on.
-- **everything is public** (tentatively). they're just notes, so no
-  login.
-
-## differentiator
-
-it knows when the same note lives in several apps, groups the copies,
-and shows the newest one.
-
-search across apps already exists. duplicate finders already exist,
-but each works inside a single app (drive, onedrive, notion, obsidian
-each have their own). i haven't found anything that matches copies
-*across* apps.
+- **measure it.** search quality is a number, not a claim.
+- **small and finished** beats big and half-built.
 
 ## final product shape
 
 ```
-github (obsidian)  notion  onedrive  google drive
-        \            |        |          /
-         sync jobs (only process what changed)
-                        ↓
-          normalize into relational schema
-                        ↓
-          match copies of the same note
-                        ↓
-               cloud postgres
-                        ↓
-   search page on notes website  +  mcp server (later)
+   obsidian      notion / onedrive (later)
+        \            /
+      noteql sync (only process what changed)
+              ↓
+      cloud postgres (neon)
+              ↑
+        shared search code
+        /            \
+  noteql search    search page on notes website
 ```
 
-1. **search page** on my notes website: type a query, get ranked notes
-   with snippets, see every app each note lives in, newest copy first.
-2. **mcp server** (later): claude can search my notes directly.
+- the cli loads data. the website only searches, with a read-only
+  database login.
+- the search logic lives in one place, so the cli and website give the
+  same results.
 
-## schema (draft)
+## schema
+
+v1:
 
 ```sql
 sources (
-  id          SERIAL PRIMARY KEY,
-  app         TEXT,        -- 'github', 'notion', 'onedrive', 'gdrive'
-  account     TEXT,        -- 'personal', 'school'
-  folder      TEXT,        -- only sync this folder, not the whole account
-  visibility  TEXT DEFAULT 'public'
+  id           SERIAL PRIMARY KEY,
+  app          TEXT NOT NULL,   -- 'obsidian', 'notion', 'onedrive'
+  account      TEXT,            -- 'personal', 'school'
+  root         TEXT             -- the vault or folder being synced
 );
 
 notes (
-  id                 SERIAL PRIMARY KEY,
-  title              TEXT,
-  canonical_copy_id  INTEGER   -- newest copy; the one search shows first
-);
-
-copies (
   id            SERIAL PRIMARY KEY,
-  note_id       INTEGER REFERENCES notes(id),
-  source_id     INTEGER REFERENCES sources(id),
-  external_id   TEXT,          -- id/path inside the source app
-  path          TEXT,
-  title         TEXT,
-  body          TEXT,
-  content_hash  TEXT,
-  modified_at   TIMESTAMP,
+  source_id     INTEGER NOT NULL REFERENCES sources(id),
+  external_id   TEXT NOT NULL,  -- id inside the source app
+  title         TEXT NOT NULL,
+  body          TEXT NOT NULL,
+  url           TEXT,           -- link back to the original, if any
+  tags          TEXT[],
+  content_hash  TEXT NOT NULL,  -- fingerprint of the original content
+  modified_at   TIMESTAMPTZ,
+  synced_at     TIMESTAMPTZ NOT NULL,
+  deleted_at    TIMESTAMPTZ,    -- set when the note is gone from the source
   UNIQUE (source_id, external_id)
 );
-
-links (from_note INTEGER, to_note INTEGER);
-tags  (note_id INTEGER, tag TEXT);
 ```
 
-key decision: **`notes` vs `copies` are separate tables.** three files
-in three apps = 3 rows in `copies` pointing to 1 row in `notes`.
+added in v2:
+
+```sql
+sections (
+  id         SERIAL PRIMARY KEY,
+  note_id    INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+  position   INTEGER NOT NULL,  -- order inside the note
+  heading    TEXT,
+  text       TEXT NOT NULL,
+  embedding  VECTOR(n)          -- pgvector; n depends on the model
+);
+```
+
+- one source has many notes. one note has many sections.
+- every app's notes go in the same `notes` table. each source's code
+  turns its own format into these columns, so search never cares where
+  a note came from.
+- sections exist because one embedding for a long note blurs all its
+  topics together.
 
 ## sync
 
-one command per source, plus `--all`:
-
 ```bash
-noteql sync github
-noteql sync notion
-noteql sync onedrive --folder "School/Courses"
-noteql sync --all
+noteql sync obsidian --path ~/my-vault      # local folder
+noteql sync obsidian --repo you/my-vault    # later: vault in a github repo
 ```
 
-- incremental: skip a copy if its `content_hash` hasn't changed.
-- re-syncing the same file updates its row instead of adding a new one
+- an obsidian vault is just a folder of markdown files. `external_id` is
+  the path inside the vault, so moving the vault doesn't change ids.
+- running sync twice updates rows instead of adding new ones
   (`UNIQUE (source_id, external_id)`).
-- only sync chosen folders, so random files in drive/onedrive don't
-  become publicly searchable.
-- can run by hand, on a cron, or as a github action.
+- if `content_hash` hasn't changed, skip the note. in v2 this also
+  avoids recomputing its embeddings.
+- notes missing from the source get `deleted_at` set and drop out of
+  search.
+- renaming or moving a note looks like a delete plus a new note. fine
+  for now.
+- `modified_at` for a vault in git is the last commit date, because
+  cloning resets file dates. use the file date if git has none or the
+  file has uncommitted changes.
 
-## duplicates
+## search
 
-two different problems:
-
-| kind | example | how |
+| kind | good at | how |
 |---|---|---|
-| same file synced twice | re-running `sync notion` | unique key → upsert |
-| same note in different apps | docx → notion page → obsidian file | matching (below) |
+| keyword | exact terms: "CSE 444", function names | postgres full-text search |
+| meaning | half-remembered ideas, different wording | embeddings + pgvector |
+| combined | both | merge the two ranked lists |
 
-matching, roughly:
+an embedding is a list of numbers for a piece of text. texts with similar
+meanings get nearby numbers, so search finds the sections closest to the
+query. results are shown per note, with the best section as the snippet.
 
-| case | detection |
-|---|---|
-| exact copy | same `content_hash` |
-| edited copy | similar text + similar title |
-| not a copy | neither |
-
-matched copies share one `note_id`. the newest becomes canonical:
-
-```sql
-UPDATE notes SET canonical_copy_id = (
-  SELECT id FROM copies WHERE note_id = :note_id
-  ORDER BY modified_at DESC LIMIT 1
-) WHERE id = :note_id;
-```
+to merge the lists, start with reciprocal rank fusion: score each note by
+its position in each list. it avoids comparing keyword scores with
+embedding distances, which are on different scales.
 
 ## evaluation
 
-hand-label [50–100] pairs of my own notes as "same note" / "not same"
-and measure the matcher:
+write ~30 realistic searches, each with the note it should find. include
+different kinds: exact terms, different wording, and vague ones. write
+them before looking at any results, so they aren't picked to look good.
 
-```
-correct:          [X] / [N]
-false matches:    [Y]
-missed matches:   [Z]
-```
+| | right note is 1st | right note in top 5 |
+|---|---|---|
+| keyword | [ ] / 30 | [ ] / 30 |
+| meaning | [ ] / 30 | [ ] / 30 |
+| combined | [ ] / 30 | [ ] / 30 |
 
-this number is what makes the project measurable. without it, "it
-matches duplicates" is just a claim.
+also write down which searches failed and why. 30 is small, so a gap of
+one or two searches doesn't mean much.
 
 ## build order
 
 each step has to work end-to-end before the next.
 
-- v1: sync github (obsidian notes) into cloud postgres. basic search.
-- v2: search page on my notes website.
-- v3: second source (notion or one onedrive folder).
-- v4: cross-app matching + canonical copy. hand-label pairs, get the
-  number.
-- v5: ranking that prefers canonical copies and uses metadata (tags,
-  links, recency).
-- later: more sources, mcp server, semantic search, qa with citations.
+- v1: `noteql sync obsidian --path` into postgres, and keyword
+  `noteql search`.
+- v2: sections, embeddings, search by meaning, combined search.
+- v3: evaluation. fill in the table above.
+- v4: search page on my notes website.
+- later: notion or onedrive if there are notes there worth adding,
+  `--repo` with scheduled sync, mcp server.
 
-## open design questions
+## decisions
 
-- **search: build my own index or use postgres full-text search?**
-  own index = more work, stronger database-internals story (overlaps
-  with cse 444 material: pages on disk, tombstones, caching, crash
-  safety). postgres fts = faster to ship, more time for matching.
-- **hosting:** which managed postgres. tbd.
-- **matching threshold:** how similar is "same note"? decide after
-  looking at real pairs.
-- **canonical rule:** newest by `modified_at` is the default. is
-  "most edited" or "longest" sometimes better?
-- **granularity:** whole notes for now. chunks later if search needs it.
+- **postgres on neon, not sqlite.** the website has to reach the
+  database, and i don't want the data only on my laptop.
+- **postgres full-text search, not my own index.** the interesting part
+  is search by meaning and measuring it. at ~130 notes a custom index
+  wouldn't be noticeably faster.
+- **no matching of copies across apps.** this was the original idea,
+  but i don't actually keep the same note in several apps.
+
+## open questions
+
+- **embedding model:** an api (easy, but sends note text to another
+  company) or a local model (free and private, but harder to run for the
+  website, which has to embed each search too). decide at v2.
+- **splitting notes:** by heading, by length, or both? look at real notes
+  first.
+- **what's public:** the website has no login, so anything it can search
+  is public. decide which folders to include before v4.
 
 ## non-goals
 
-- being a note-taking app (the apps stay the apps)
-- moving or deleting anything in the source apps
+- being a note-taking app
+- moving, editing or deleting anything in the source apps
 - multi-user
-- real-time sync (batch is fine)
-- private notes / login (for now)
+- real-time sync
