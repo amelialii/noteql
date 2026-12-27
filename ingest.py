@@ -1,7 +1,7 @@
 from pathlib import Path
 from db import init_db, insert_note
 
-VAULT = Path('/Users/ameliali/GitHub/milynotes/milynotes vault')
+VAULT = Path('/Users/ameliali/GitHub/millynotes/millynotes vault')
 
 def ingest():
     init_db()
@@ -13,7 +13,7 @@ def ingest():
         insert_note(str(md_file), title, body)
         count += 1
 
-    print(f"ingested {count} notes")
+    print(f"Ingested {count} notes")
 
 if __name__ == "__main__":
     ingest()
