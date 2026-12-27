@@ -1,6 +1,7 @@
 """Reads the noteql command and runs the matching function."""
 
 import argparse
+from db import search_notes
 
 def sync(folder):
     """Load every note in the folder into the database."""
@@ -8,7 +9,9 @@ def sync(folder):
 
 def search(query):
     """Print the notes that contain the query."""
-    raise SystemExit("search isn't built yet")
+    results = search_notes(query)
+    for path, title in results:
+        print(title)
 
 def main():
     """Read what was typed after noteql."""
