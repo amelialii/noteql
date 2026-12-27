@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "noteql"
+version = "0.1.0"
+description = "Search your notes from different apps."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+dependencies = [
+    "psycopg[binary]>=3.2",
+    "python-dotenv",
+]
+
+[project.scripts]
+noteql = "cli:main"
+
+[tool.setuptools]
+py-modules = ["cli", "db", "ingest", "search"]
