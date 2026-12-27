@@ -42,12 +42,13 @@ sources (
   id           SERIAL PRIMARY KEY,
   app          TEXT NOT NULL,   -- 'obsidian', 'notion', 'onedrive'
   account      TEXT,            -- 'personal', 'school'
-  root         TEXT             -- the vault or folder being synced
+  root         TEXT NOT NULL,   -- the vault or folder being synced
+  UNIQUE (app, root)
 );
 
 notes (
   id            SERIAL PRIMARY KEY,
-  source_id     INTEGER NOT NULL REFERENCES sources(id),
+  source_id     INTEGER NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
   external_id   TEXT NOT NULL,  -- id inside the source app
   title         TEXT NOT NULL,
   body          TEXT NOT NULL,
@@ -75,6 +76,7 @@ sections (
 ```
 
 - one source has many notes. one note has many sections.
+- removing a source deletes its notes too (`ON DELETE CASCADE`).
 - every app's notes go in the same `notes` table. each source's code
   turns its own format into these columns, so search never cares where
   a note came from.
@@ -84,9 +86,14 @@ sections (
 ## sync
 
 ```bash
-noteql sync obsidian --path ~/my-vault      # local folder
-noteql sync obsidian --repo you/my-vault    # later: vault in a github repo
+noteql sync ~/my-vault      # load a folder of notes
+noteql sources              # list synced folders and their note counts
+noteql remove 1             # delete source 1's notes from the database (asks first)
 ```
+
+- `remove` only touches the database, never the files. syncing the
+  folder again brings the notes back.
+- later: syncing a vault straight from a github repo.
 
 - an obsidian vault is just a folder of markdown files. `external_id` is
   the path inside the vault, so moving the vault doesn't change ids.
