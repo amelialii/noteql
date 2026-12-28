@@ -11,8 +11,12 @@ def sync(folder):
 def search(query):
     """Print the notes that contain the query."""
     results = search_notes(query)
-    for path, title in results:
-        print(title)
+    if not results:
+        print("No notes found")
+        return
+    else:
+        for path, title in results:
+            print(title)
 
 def sources():
     """Print every synced source and how many notes it has."""
