@@ -86,10 +86,17 @@ sections (
 ## sync
 
 ```bash
-noteql sync ~/my-vault      # load a folder of notes
-noteql sources              # list synced folders and their note counts
-noteql remove 1             # delete source 1's notes from the database (asks first)
+noteql add obsidian ~/my-vault   # register a folder once
+noteql sync                      # sync every registered source
+noteql sync obsidian             # sync only obsidian sources
+noteql sources                   # list sources and their note counts
+noteql remove 1                  # delete source 1's notes from the database (asks first)
 ```
+
+- registering a source is just a row in `sources`, so there's no separate
+  settings file.
+- a source whose folder is missing is skipped, not emptied. otherwise a
+  moved folder would delete all of its notes.
 
 - `remove` only touches the database, never the files. syncing the
   folder again brings the notes back.
@@ -162,19 +169,3 @@ each step has to work end-to-end before the next.
 - **no matching of copies across apps.** this was the original idea,
   but i don't actually keep the same note in several apps.
 
-## open questions
-
-- **embedding model:** an api (easy, but sends note text to another
-  company) or a local model (free and private, but harder to run for the
-  website, which has to embed each search too). decide at v2.
-- **splitting notes:** by heading, by length, or both? look at real notes
-  first.
-- **what's public:** the website has no login, so anything it can search
-  is public. decide which folders to include before v4.
-
-## non-goals
-
-- being a note-taking app
-- moving, editing or deleting anything in the source apps
-- multi-user
-- real-time sync

@@ -1,12 +1,33 @@
 """Reads the noteql command and runs the matching function."""
 
 import argparse
+from pathlib import Path
 from ingest import ingest
-from db import init_db, search_notes, list_sources, delete_source
+from db import init_db, get_or_create_source, search_notes, list_sources, delete_source
 
-def sync(folder):
-    """Load every note in the folder into the database."""
-    ingest(folder)
+APPS = ["obsidian"]
+
+def add(app, folder):
+    """Register a folder as a source so sync can load it."""
+    root = Path(folder).expanduser().resolve()
+    if not root.is_dir():
+        raise SystemExit(f"Not a folder: {root}")
+
+    existing = [row for row in list_sources() if row[1] == app and row[2] == str(root)]
+    source_id = get_or_create_source(app, str(root))
+    if existing:
+        print(f"Already added as source {source_id}")
+    else:
+        print(f"Added source {source_id} ({app}). Run noteql sync to load its notes.")
+
+def sync(app):
+    """Sync every registered source, or only the ones from this app."""
+    rows = [row for row in list_sources() if app is None or row[1] == app]
+    if not rows:
+        print("No sources to sync. Run noteql add obsidian <folder> first.")
+        return
+    for source_id, _, root, _ in rows:
+        ingest(source_id, root)
 
 def search(query):
     """Print the notes that contain the query."""
@@ -22,7 +43,7 @@ def sources():
     """Print every synced source and how many notes it has."""
     rows = list_sources()
     if not rows:
-        print("No sources yet. Run noteql sync <folder> first.")
+        print("No sources yet. Run noteql add obsidian <folder> first.")
     for source_id, app, root, count in rows:
         print(f"{source_id}. {app}  {root}  ({count} notes)")
 
@@ -45,8 +66,12 @@ def main():
     parser = argparse.ArgumentParser(prog="noteql", description="Search your notes.")
     commands = parser.add_subparsers(dest="command", required=True)
 
-    sync_parser = commands.add_parser("sync", help="load notes from a folder")
-    sync_parser.add_argument("folder")
+    add_parser = commands.add_parser("add", help="register a folder of notes")
+    add_parser.add_argument("app", choices=APPS)
+    add_parser.add_argument("folder")
+
+    sync_parser = commands.add_parser("sync", help="update the database from your sources")
+    sync_parser.add_argument("app", nargs="?", choices=APPS)
 
     search_parser = commands.add_parser("search", help="search your notes")
     search_parser.add_argument("query")
@@ -58,8 +83,10 @@ def main():
 
     args = parser.parse_args()
     init_db()
-    if args.command == "sync":
-        sync(args.folder)
+    if args.command == "add":
+        add(args.app, args.folder)
+    elif args.command == "sync":
+        sync(args.app)
     elif args.command == "search":
         search(args.query)
     elif args.command == "sources":

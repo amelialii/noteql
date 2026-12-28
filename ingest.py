@@ -2,15 +2,15 @@
 
 import hashlib
 from pathlib import Path
-from db import connect, get_or_create_source, get_saved_hashes, insert_note, delete_notes
+from db import connect, get_saved_hashes, insert_note, delete_notes
 
-def ingest(folder):
-    """Make the database match the .md files in the folder, including subfolders."""
-    root = Path(folder).expanduser().resolve()
+def ingest(source_id, root):
+    """Make one source's notes in the database match the .md files in its folder."""
+    root = Path(root)
     if not root.is_dir():
-        raise SystemExit(f"Not a folder: {root}")
+        print(f"Skipped source {source_id}: folder not found ({root})")
+        return
 
-    source_id = get_or_create_source("obsidian", str(root))
     updated = 0
     unchanged = 0
     seen = set()
@@ -35,4 +35,4 @@ def ingest(folder):
         if deleted:
             delete_notes(source_id, deleted, conn)
 
-    print(f"Updated {updated}, unchanged {unchanged}, deleted {len(deleted)}")
+    print(f"Source {source_id}: updated {updated}, unchanged {unchanged}, deleted {len(deleted)}")
