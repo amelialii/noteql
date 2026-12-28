@@ -1,0 +1,148 @@
+#!/usr/bin/env -S uv run -q --script
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["pixeltable-pgserver", "psycopg[binary]"]
+# ///
+"""Runs noteql against a throwaway Postgres and sample notes, saving what it printed."""
+
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import uuid
+from pathlib import Path
+
+import psycopg
+import pixeltable_pgserver
+
+SKILL = Path(__file__).resolve().parent
+REPO = SKILL.parents[2]
+NOTEQL = REPO / ".venv" / "bin" / "noteql"
+RUNS = Path("/tmp/noteql-verify")
+
+
+def run_dir():
+    """Return the run folder named by NOTEQL_VERIFY_RUN."""
+    run = os.environ.get("NOTEQL_VERIFY_RUN")
+    if not run or not Path(run).is_dir():
+        raise SystemExit("NOTEQL_VERIFY_RUN is not set to a run folder. Run launch first.")
+    return Path(run)
+
+
+def database_url(run):
+    """Return the connection string launch saved for this run."""
+    return (run / "database_url").read_text().strip()
+
+
+def launch():
+    """Start a fresh Postgres and copy the sample notes for a new run."""
+    run = RUNS / uuid.uuid4().hex[:8]
+    shutil.copytree(SKILL / "seed", run / "notes")
+    (run / "evidence").mkdir(parents=True)
+    server = pixeltable_pgserver.get_server(run / "pgdata", cleanup_mode=None)
+    url = server.get_uri()
+    (run / "database_url").write_text(url)
+    with psycopg.connect(url) as conn:
+        conn.execute("SELECT 1")
+    print(f"export NOTEQL_VERIFY_RUN={run}")
+    print(f"notes folder: {run / 'notes'}")
+    print("ready")
+
+
+def doctor():
+    """Check this run is safe and worth driving."""
+    run = run_dir()
+    url = database_url(run)
+    problems = []
+    if "host=/" not in url or "@/" not in url:
+        problems.append(f"database is not a local socket: {url}")
+    try:
+        with psycopg.connect(url, connect_timeout=5) as conn:
+            version = conn.execute("SHOW server_version").fetchone()[0]
+            print(f"postgres {version} up")
+    except psycopg.OperationalError as error:
+        problems.append(f"postgres not answering: {error}")
+    if not NOTEQL.exists():
+        problems.append(f"{NOTEQL} missing. Run: cd {REPO} && .venv/bin/pip install -e .")
+    else:
+        where = subprocess.run(
+            [str(REPO / ".venv" / "bin" / "python"), "-c", "import cli; print(cli.__file__)"],
+            capture_output=True, text=True, cwd="/",
+        ).stdout.strip()
+        if not where.startswith(str(REPO)):
+            problems.append(f"noteql runs code from {where or 'nowhere'}, not {REPO}")
+        else:
+            print(f"noteql code: {where}")
+    print(f"run: {run}")
+    if problems:
+        print("\n".join(f"PROBLEM: {problem}" for problem in problems))
+        raise SystemExit(1)
+    print("ok")
+
+
+def drive(args):
+    """Run one noteql command and save the command, output and exit code."""
+    run = run_dir()
+    stdin = None
+    if args[:1] == ["--stdin"]:
+        stdin, args = args[1], args[2:]
+    if args[:1] == ["--"]:
+        args = args[1:]
+    env = {**os.environ, "DATABASE_URL": database_url(run)}
+    result = subprocess.run([str(NOTEQL), *args], input=stdin, capture_output=True, text=True, env=env, cwd=run)
+    number = len(list((run / "evidence").glob("*.txt"))) + 1
+    slug = re.sub(r"[^a-z0-9]+", "-", " ".join(args).lower()).strip("-")[:40]
+    record = (
+        f"$ noteql {shlex.join(args)}\n"
+        + (f"stdin: {stdin!r}\n" if stdin is not None else "")
+        + f"--- stdout\n{result.stdout}--- stderr\n{result.stderr}--- exit code {result.returncode}\n"
+    )
+    evidence = run / "evidence" / f"{number:03d}-{slug}.txt"
+    evidence.write_text(record)
+    print(record + f"saved: {evidence}")
+    sys.exit(result.returncode)
+
+
+def sql(query):
+    """Run a read-only query against this run's database and save the rows."""
+    run = run_dir()
+    with psycopg.connect(database_url(run)) as conn:
+        conn.execute("SET TRANSACTION READ ONLY")
+        rows = conn.execute(query).fetchall()
+    number = len(list((run / "evidence").glob("*.txt"))) + 1
+    record = f"sql> {query}\n" + "".join(f"{row}\n" for row in rows)
+    evidence = run / "evidence" / f"{number:03d}-sql.txt"
+    evidence.write_text(record)
+    print(record + f"saved: {evidence}")
+
+
+def cleanup():
+    """Stop this run's Postgres and delete its data, keeping the evidence."""
+    run = run_dir()
+    if (run / "pgdata").exists():
+        pixeltable_pgserver.get_server(run / "pgdata", cleanup_mode=None).stop()
+        shutil.rmtree(run / "pgdata")
+    shutil.rmtree(run / "notes", ignore_errors=True)
+    print(f"stopped and removed data. evidence kept in {run / 'evidence'}")
+
+
+def main():
+    """Read the subcommand and run it."""
+    command, rest = (sys.argv[1], sys.argv[2:]) if len(sys.argv) > 1 else ("help", [])
+    if command == "launch":
+        launch()
+    elif command == "doctor":
+        doctor()
+    elif command == "run":
+        drive(rest)
+    elif command == "sql":
+        sql(rest[0])
+    elif command == "cleanup":
+        cleanup()
+    else:
+        print("usage: verify-noteql launch | doctor | run [--stdin TEXT] -- <noteql args> | sql '<query>' | cleanup")
+
+
+main()
