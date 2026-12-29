@@ -26,7 +26,7 @@ $V launch
 Prints `export NOTEQL_VERIFY_RUN=/tmp/noteql-verify/<id>`, the notes folder, then `ready`. `ready` means a query succeeded, not just that a process started. Run the printed `export` in each shell that drives this run. Each launch is a new run folder, so runs can go side by side:
 
 - `pgdata/`: the run's Postgres, reached by a Unix socket only, with no TCP port.
-- `notes/`: a copy of `seed/` that the run may edit freely: `Indexes.md`, `Joins.md`, `courses/Grocery list.md`.
+- `notes/`: a copy of `seed/` that the run may edit freely: `Indexes.md`, `Joins.md`, `Trees.md` (frontmatter, headings and a code block, for section splitting), `courses/Grocery list.md`.
 - `evidence/`: one numbered `.txt` per command.
 
 noteql creates its tables on the first command, so the database starts empty.

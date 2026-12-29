@@ -27,7 +27,7 @@ Preconditions:
 - **Add again.** `$V run -- add obsidian $N/` (trailing slash) prints `Already added as source 1`.
 - **Bad folder.** `$V run -- add obsidian $N/missing` prints `Not a folder: ...` on stderr, exit 1. `$V sql 'SELECT count(*) FROM sources'` shows `(1,)`.
 - **Bad app.** `$V run -- add notion $N` exits 2 with `invalid choice: 'notion'` on stderr.
-- **List.** `$V run -- sources` prints `1. obsidian  /private/tmp/noteql-verify/<id>/notes  (0 notes)`. The count becomes 3 after [sync](./sync.md).
+- **List.** `$V run -- sources` prints `1. obsidian  /private/tmp/noteql-verify/<id>/notes  (0 notes)`. The count becomes 4 after [sync](./sync.md).
 
 ## Gotchas
 

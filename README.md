@@ -38,7 +38,7 @@ Load its notes into the database:
 
 ```
 $ noteql sync
-Source 1: updated 127, unchanged 0, deleted 0
+Source 1: updated 127, unchanged 0, deleted 0 (758 sections embedded)
 ```
 
 Run `noteql sync` again whenever your notes change. It only rewrites notes that changed,
@@ -46,7 +46,7 @@ and it removes notes whose files you deleted:
 
 ```
 $ noteql sync
-Source 1: updated 2, unchanged 124, deleted 1
+Source 1: updated 2, unchanged 124, deleted 1 (9 sections embedded)
 ```
 
 `noteql sync obsidian` syncs only Obsidian sources. If a source's folder is missing (moved,

@@ -16,10 +16,10 @@
 
 Preconditions:
 
-- Baseline run, then `$V run -- add obsidian $N` and `$V run -- sync` (source 1, 3 notes).
+- Baseline run, then `$V run -- add obsidian $N` and `$V run -- sync` (source 1, 4 notes).
 
-- **Cancel.** `$V run --stdin n -- remove 1` prints `Remove 3 notes from ...? Your files aren't touched. [y/N] Cancelled`. `$V sql 'SELECT count(*) FROM notes'` shows `(3,)`.
-- **Confirm.** `$V run --stdin y -- remove 1` ends with `Removed 3 notes`. `$V sql 'SELECT count(*) FROM notes'` shows `(0,)`, `$V sql 'SELECT count(*) FROM sources'` shows `(0,)`, and `ls $N` still lists the three files.
+- **Cancel.** `$V run --stdin n -- remove 1` prints `Remove 4 notes from ...? Your files aren't touched. [y/N] Cancelled`. `$V sql 'SELECT count(*) FROM notes'` shows `(4,)`.
+- **Confirm.** `$V run --stdin y -- remove 1` ends with `Removed 4 notes`. `$V sql 'SELECT count(*) FROM notes'` shows `(0,)`, `$V sql 'SELECT count(*) FROM sections'` shows `(0,)`, `$V sql 'SELECT count(*) FROM sources'` shows `(0,)`, and `ls $N` still lists the four notes.
 - **Unknown id.** `$V run -- remove 9` prints `No source with id 9. Run noteql sources to see them.` on stderr, exit 1.
 
 ## Gotchas

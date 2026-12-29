@@ -5,7 +5,7 @@ This directory is the maintained source for verifying noteql's user-facing behav
 ## Baseline preconditions
 
 - A run started with `$V launch`, with its `export NOTEQL_VERIFY_RUN=...` applied, and `$V doctor` printing `ok`.
-- `N=$NOTEQL_VERIFY_RUN/notes` holds the seed notes: `Indexes.md` (contains `primary key`), `Joins.md` (contains `hash join`), `courses/Grocery list.md`.
+- `N=$NOTEQL_VERIFY_RUN/notes` holds the seed notes: `Indexes.md` (contains `primary key`), `Joins.md` (contains `hash join`), `Trees.md` (frontmatter, an intro line, `## B-trees` with a code block containing `# this is a comment`, `## Hash index`), `courses/Grocery list.md`.
 - The database starts empty: no sources, no notes.
 
 ## Driving conventions
