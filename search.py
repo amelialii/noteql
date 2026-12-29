@@ -1,19 +1,11 @@
-import sys
-from pathlib import Path
+"""Searches the saved notes; shared by the CLI and the future search page."""
 
-VAULT = Path('/Users/ameliali/GitHub/milynotes/milynotes vault')
+from db import keyword_search_rows
 
-def search(query):
-    for md_file in VAULT.rglob("*.md"):
-        text = md_file.read_text(errors="ignore")
-        if query.lower() in text.lower():
-            print(md_file)
 
-if __name__ == "__main__":
-    if len(sys.argv) > 1:
-        query = " ".join(sys.argv[1:])
-    else:
-        query = input("Search: ").strip()
-    if not query:
-        sys.exit("No search term provided.")
-    search(query)
+def keyword_search(query, limit=10):
+    """Return (note id, title, snippet) for notes containing every query word, best first."""
+    rows = keyword_search_rows(query, limit)
+    return [
+        (note_id, title, " ".join(snippet.split())) for note_id, title, snippet in rows
+    ]

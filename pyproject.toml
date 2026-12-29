@@ -19,3 +19,18 @@ noteql = "cli:main"
 
 [tool.setuptools]
 py-modules = ["cli", "db", "ingest", "search"]
+
+[tool.ruff.lint]
+select = [
+  "E", "F",
+  "I",
+  "B",
+  "RET",
+  "SIM",
+  "T20",
+]
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"cli.py" = ["T201"]
+"ingest.py" = ["T201"]

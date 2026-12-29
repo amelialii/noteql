@@ -1,11 +1,22 @@
 """Reads the noteql command and runs the matching function."""
 
 import argparse
+import sys
 from pathlib import Path
+
+from db import (
+    MATCH_END,
+    MATCH_START,
+    delete_source,
+    get_or_create_source,
+    init_db,
+    list_sources,
+)
 from ingest import ingest
-from db import init_db, get_or_create_source, search_notes, list_sources, delete_source
+from search import keyword_search
 
 APPS = ["obsidian"]
+
 
 def add(app, folder):
     """Register a folder as a source so sync can load it."""
@@ -20,6 +31,7 @@ def add(app, folder):
     else:
         print(f"Added source {source_id} ({app}). Run noteql sync to load its notes.")
 
+
 def sync(app):
     """Sync every registered source, or only the ones from this app."""
     rows = [row for row in list_sources() if app is None or row[1] == app]
@@ -29,15 +41,25 @@ def sync(app):
     for source_id, _, root, _ in rows:
         ingest(source_id, root)
 
-def search(query):
-    """Print the notes that contain the query."""
-    results = search_notes(query)
+
+def highlight(snippet):
+    """Show matched words in bold in a terminal, and plain when the output is saved or piped."""
+    bold, plain = ("\033[1m", "\033[0m") if sys.stdout.isatty() else ("", "")
+    return snippet.replace(MATCH_START, bold).replace(MATCH_END, plain)
+
+
+def search(query, limit):
+    """Print the best matching notes, each with a snippet."""
+    results = keyword_search(query, limit)
     if not results:
         print("No notes found")
         return
-    else:
-        for path, title in results:
-            print(title)
+    for _, title, snippet in results:
+        print(title)
+        print(f"  ...{highlight(snippet)}...")
+    print()
+    print(f"{len(results)} note" if len(results) == 1 else f"{len(results)} notes")
+
 
 def sources():
     """Print every synced source and how many notes it has."""
@@ -47,19 +69,25 @@ def sources():
     for source_id, app, root, count in rows:
         print(f"{source_id}. {app}  {root}  ({count} notes)")
 
+
 def remove(source_id):
     """Delete a source's notes from the database."""
     match = [row for row in list_sources() if row[0] == source_id]
     if not match:
-        raise SystemExit(f"No source with id {source_id}. Run noteql sources to see them.")
+        raise SystemExit(
+            f"No source with id {source_id}. Run noteql sources to see them."
+        )
     _, app, root, count = match[0]
 
-    answer = input(f"Remove {count} notes from {root}? Your files aren't touched. [y/N] ")
+    answer = input(
+        f"Remove {count} notes from {root}? Your files aren't touched. [y/N] "
+    )
     if answer.strip().lower() != "y":
         print("Cancelled")
         return
     delete_source(source_id)
     print(f"Removed {count} notes")
+
 
 def main():
     """Read what's typed after noteql."""
@@ -70,15 +98,20 @@ def main():
     add_parser.add_argument("app", choices=APPS)
     add_parser.add_argument("folder")
 
-    sync_parser = commands.add_parser("sync", help="update the database from your sources")
+    sync_parser = commands.add_parser(
+        "sync", help="update the database from your sources"
+    )
     sync_parser.add_argument("app", nargs="?", choices=APPS)
 
     search_parser = commands.add_parser("search", help="search your notes")
-    search_parser.add_argument("query")
+    search_parser.add_argument("query", nargs="+")
+    search_parser.add_argument("--limit", type=int, default=10)
 
     commands.add_parser("sources", help="list synced folders")
 
-    remove_parser = commands.add_parser("remove", help="delete a source's notes from the database")
+    remove_parser = commands.add_parser(
+        "remove", help="delete a source's notes from the database"
+    )
     remove_parser.add_argument("source_id", type=int)
 
     args = parser.parse_args()
@@ -88,7 +121,7 @@ def main():
     elif args.command == "sync":
         sync(args.app)
     elif args.command == "search":
-        search(args.query)
+        search(" ".join(args.query), args.limit)
     elif args.command == "sources":
         sources()
     else:

@@ -1,17 +1,25 @@
 """Saves notes to Postgres and searches them."""
 
 import os
+
 import psycopg
 from dotenv import load_dotenv
 
 load_dotenv()
 
+MATCH_START = "\x02"
+MATCH_END = "\x03"
+
+
 def connect():
     """Open a connection to the database."""
     url = os.environ.get("DATABASE_URL")
     if not url:
-        raise SystemExit("DATABASE_URL is not set. Add it to a .env file in this folder.")
+        raise SystemExit(
+            "DATABASE_URL is not set. Add it to a .env file in this folder."
+        )
     return psycopg.connect(url)
+
 
 def init_db():
     """Create the tables if they don't exist."""
@@ -32,23 +40,30 @@ def init_db():
                 title TEXT NOT NULL,
                 body TEXT NOT NULL,
                 content_hash TEXT NOT NULL,
+                search_vector tsvector GENERATED ALWAYS AS (
+                    setweight(to_tsvector('english', title), 'A') ||
+                    setweight(to_tsvector('english', body), 'B')
+                ) STORED,
                 UNIQUE (source_id, external_id)
             )
         """)
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS notes_search_idx ON notes USING GIN (search_vector)"
+        )
+
 
 def get_or_create_source(app, root):
     """Return the id of this source, adding it first if it's new."""
     with connect() as conn:
         row = conn.execute(
-            "SELECT id FROM sources WHERE app = %s AND root = %s",
-            (app, root)
+            "SELECT id FROM sources WHERE app = %s AND root = %s", (app, root)
         ).fetchone()
         if row:
             return row[0]
         return conn.execute(
-            "INSERT INTO sources (app, root) VALUES (%s, %s) RETURNING id",
-            (app, root)
+            "INSERT INTO sources (app, root) VALUES (%s, %s) RETURNING id", (app, root)
         ).fetchone()[0]
+
 
 def insert_note(source_id, external_id, title, body, content_hash, conn):
     """Save one note, or update it if it's already there."""
@@ -61,16 +76,29 @@ def insert_note(source_id, external_id, title, body, content_hash, conn):
             body = EXCLUDED.body,
             content_hash = EXCLUDED.content_hash
         """,
-        (source_id, external_id, title, body, content_hash)
+        (source_id, external_id, title, body, content_hash),
     )
 
-def search_notes(query):
-    """Return the path and title of notes containing the query."""
+
+def keyword_search_rows(query, limit):
+    """Return (note id, title, snippet) for notes matching every query word, best first."""
     with connect() as conn:
         return conn.execute(
-            "SELECT external_id, title FROM notes WHERE body ILIKE %s",
-            (f"%{query}%",)
+            """
+            SELECT n.id, n.title,
+                   ts_headline('english', n.body, q, %s)
+            FROM notes n, websearch_to_tsquery('english', %s) q
+            WHERE n.search_vector @@ q
+            ORDER BY ts_rank(n.search_vector, q) DESC, n.id
+            LIMIT %s
+            """,
+            (
+                f"MaxFragments=1, MaxWords=30, MinWords=15, StartSel={MATCH_START}, StopSel={MATCH_END}",
+                query,
+                limit,
+            ),
         ).fetchall()
+
 
 def list_sources():
     """Return each source's id, app, folder and number of notes."""
@@ -83,19 +111,24 @@ def list_sources():
             ORDER BY s.id
         """).fetchall()
 
+
 def delete_source(source_id):
     """Delete a source and all its notes."""
     with connect() as conn:
         conn.execute("DELETE FROM sources WHERE id = %s", (source_id,))
 
+
 def get_saved_hashes(source_id, conn):
     """Return {external_id: content_hash} for every note in this source."""
-    rows = conn.execute("SELECT external_id, content_hash FROM notes WHERE source_id = %s", (source_id,)).fetchall()
+    rows = conn.execute(
+        "SELECT external_id, content_hash FROM notes WHERE source_id = %s", (source_id,)
+    ).fetchall()
     return dict(rows)
+
 
 def delete_notes(source_id, external_ids, conn):
     """Delete these notes from this source."""
     conn.execute(
         "DELETE FROM notes WHERE source_id = %s AND external_id = ANY(%s)",
-        (source_id, external_ids)
+        (source_id, external_ids),
     )

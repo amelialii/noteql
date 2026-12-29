@@ -2,7 +2,9 @@
 
 import hashlib
 from pathlib import Path
-from db import connect, get_saved_hashes, insert_note, delete_notes
+
+from db import connect, delete_notes, get_saved_hashes, insert_note
+
 
 def ingest(source_id, root):
     """Make one source's notes in the database match the .md files in its folder."""
@@ -35,4 +37,6 @@ def ingest(source_id, root):
         if deleted:
             delete_notes(source_id, deleted, conn)
 
-    print(f"Source {source_id}: updated {updated}, unchanged {unchanged}, deleted {len(deleted)}")
+    print(
+        f"Source {source_id}: updated {updated}, unchanged {unchanged}, deleted {len(deleted)}"
+    )
