@@ -13,10 +13,9 @@ from db import (
     list_sources,
 )
 from ingest import ingest
-from search import keyword_search, meaning_search
+from search import hybrid_search
 
 APPS = ["obsidian"]
-SEARCHES = {"keyword": keyword_search, "meaning": meaning_search}
 
 
 def add(app, folder):
@@ -49,9 +48,9 @@ def highlight(snippet):
     return snippet.replace(MATCH_START, bold).replace(MATCH_END, plain)
 
 
-def search(query, limit, mode):
+def search(query, limit):
     """Print the best matching notes, each with a snippet."""
-    results = SEARCHES[mode](query, limit)
+    results = hybrid_search(query, limit)
     if not results:
         print("No notes found")
         return
@@ -106,8 +105,7 @@ def main():
 
     search_parser = commands.add_parser("search", help="search your notes")
     search_parser.add_argument("query", nargs="+")
-    search_parser.add_argument("--limit", type=int, default=10)
-    search_parser.add_argument("--mode", choices=SEARCHES, default="keyword")
+    search_parser.add_argument("--limit", type=int)
 
     commands.add_parser("sources", help="list synced folders")
 
@@ -123,7 +121,7 @@ def main():
     elif args.command == "sync":
         sync(args.app)
     elif args.command == "search":
-        search(" ".join(args.query), args.limit, args.mode)
+        search(" ".join(args.query), args.limit)
     elif args.command == "sources":
         sources()
     else:

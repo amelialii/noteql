@@ -119,7 +119,7 @@ def replace_sections(note_id, sections, embeddings, conn):
         )
 
 
-def keyword_search_rows(query, limit):
+def keyword_search_rows(query):
     """Return (note id, title, snippet) for notes matching every query word, best first."""
     with connect() as conn:
         return conn.execute(
@@ -129,18 +129,16 @@ def keyword_search_rows(query, limit):
             FROM notes n, websearch_to_tsquery('english', %s) q
             WHERE n.search_vector @@ q
             ORDER BY ts_rank(n.search_vector, q) DESC, n.id
-            LIMIT %s
             """,
             (
                 f"MaxFragments=1, MaxWords=30, MinWords=15, StartSel={MATCH_START}, StopSel={MATCH_END}",
                 query,
-                limit,
             ),
         ).fetchall()
 
 
-def meaning_search_rows(query_embedding, limit):
-    """Return (note id, title, heading, text) for each note's closest section, closest notes first."""
+def meaning_search_rows(query_embedding, max_distance):
+    """Return (note id, title, heading, text) for each note's closest section within max_distance, closest notes first."""
     with connect() as conn:
         return conn.execute(
             """
@@ -153,10 +151,10 @@ def meaning_search_rows(query_embedding, limit):
                 JOIN notes n ON n.id = s.note_id
                 ORDER BY s.note_id, distance, s.position
             ) best
+            WHERE distance <= %s
             ORDER BY distance, note_id
-            LIMIT %s
             """,
-            (query_embedding, limit),
+            (query_embedding, max_distance),
         ).fetchall()
 
 

@@ -31,5 +31,5 @@ Each feature file starts with an H1 and one paragraph on the user-visible behavi
 
 - [Register and list sources](./sources.md): `add` and `sources`, including repeats and bad folders.
 - [Sync](./sync.md): first load, unchanged, edit, delete, add, by app, missing folder.
-- [Search](./search.md): matches, no matches.
+- [Search](./search.md): hybrid ranking, word and meaning matches, limit.
 - [Remove a source](./remove.md): confirm, cancel, unknown id.
